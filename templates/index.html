@@ -112,7 +112,7 @@
     <div class="bg-stone-900 text-stone-200 text-xs py-2 px-4 border-b border-stone-800">
         <div class="max-w-[1440px] 2xl:max-w-[1560px] mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
             <div class="flex items-center gap-2">
-                <span class="bg-red-600 text-white px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase">Anglet (64)</span>
+                <span id="top-badge-text" class="bg-red-600 text-white px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase">Anglet (64)</span>
                 <span id="top-location-text">999 allée du Cadran, 64600 Anglet — À deux pas des Halles des 5 Cantons</span>
             </div>
             <div class="flex items-center gap-4">
@@ -137,7 +137,7 @@
                     <div class="flex flex-col justify-center">
                         <div class="flex items-center gap-1.5 sm:gap-2">
                             <img src="/static/images/3D81CB48-6895-423D-8C39-367D4A3A69E0.png" alt="TokyOh!" class="h-6 sm:h-7.5 w-auto object-contain transition group-hover:scale-105 duration-300">
-                            <span class="text-[9px] sm:text-[10px] bg-red-100 text-red-700 font-bold px-1 sm:px-1.5 py-0.5 rounded tracking-widest uppercase">Anglet</span>
+                            <span id="nav-city-badge" class="text-[9px] sm:text-[10px] bg-red-100 text-red-700 font-bold px-1 sm:px-1.5 py-0.5 rounded tracking-widest uppercase">Anglet</span>
                         </div>
                         <p class="hidden sm:block text-[10px] text-stone-500 font-medium tracking-wide">JAPANESE STREET FOOD & BENTOS</p>
                     </div>
@@ -221,8 +221,8 @@
                         <span class="hidden sm:block absolute -left-10 -top-4 text-stone-700/40 text-4xl font-mincho select-none text-vertical">
                             東京弁当美味
                         </span>
-                        <h1 id="hero-main-title" class="font-mincho text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-tight flex flex-wrap items-center gap-2 sm:gap-3.5">
-                            <img src="/static/images/3D81CB48-6895-423D-8C39-367D4A3A69E0.png" alt="TokyOh!" class="h-8 sm:h-12 lg:h-14 w-auto object-contain drop-shadow-lg">
+                        <h1 id="hero-main-title" class="font-mincho text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-tight flex flex-wrap items-center gap-2.5 sm:gap-4">
+                            <img src="/static/images/3D81CB48-6895-423D-8C39-367D4A3A69E0.png" alt="TokyOh!" class="h-12 sm:h-16 lg:h-20 w-auto object-contain drop-shadow-lg -my-1">
                             <span>Anglet</span>
                         </h1>
                         <p id="hero-slogan" class="text-xl sm:text-2xl lg:text-3xl text-amber-300 font-mincho font-medium mt-2">
@@ -757,7 +757,7 @@
                         <span>OÙ NOUS TROUVER</span>
                     </div>
 
-                    <h2 class="font-mincho text-3xl sm:text-4xl font-bold leading-tight">
+                    <h2 id="contact-section-title" class="font-mincho text-3xl sm:text-4xl font-bold leading-tight">
                         TokyOh! au Cœur d'Anglet
                     </h2>
 
@@ -769,7 +769,7 @@
                             <div>
                                 <span class="font-bold text-white block" id="contact-address-title">TokyOh! Anglet</span>
                                 <span id="contact-address">999 allée du Cadran, 64600 Anglet, France</span>
-                                <span class="text-amber-400 text-xs block mt-0.5 font-medium">À deux pas des Halles des 5 Cantons</span>
+                                <span id="contact-location-detail" class="text-amber-400 text-xs block mt-0.5 font-medium">À deux pas des Halles des 5 Cantons</span>
                             </div>
                         </div>
 
@@ -780,7 +780,7 @@
                             <div>
                                 <span class="font-bold text-white block">Horaires de Service</span>
                                 <span id="contact-hours">Ouvert tous les jours : 11h30 - 14h30 & 18h30 - 22h00</span>
-                                <span class="text-stone-400 text-xs block">Service continu sur place et à emporter</span>
+                                <span id="contact-hours-note" class="text-stone-400 text-xs block">Service continu sur place et à emporter</span>
                             </div>
                         </div>
 
@@ -826,6 +826,7 @@
                 <div class="lg:col-span-6">
                     <div class="bg-stone-800 p-2 rounded-3xl border border-stone-700 shadow-2xl overflow-hidden">
                         <iframe 
+                            id="contact-map-iframe"
                             src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2893.585721118671!2d-1.516805123432019!3d43.48805907106689!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xd51408892f3e827%3A0x6b86cf2dc15bf61b!2sAll%C3%A9e%20du%20Cadran%2C%2064600%20Anglet%2C%20France!5e0!3m2!1sfr!2sfr!4v1700000000000!5m2!1sfr!2sfr" 
                             width="100%" 
                             height="380" 
@@ -845,7 +846,7 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div class="flex items-center gap-2">
                 <img src="/static/images/logo.png" alt="TokyOh!" class="h-8 w-auto">
-                <span class="font-mincho text-white font-bold text-base">TokyOh! Anglet</span>
+                <span id="footer-brand-name" class="font-mincho text-white font-bold text-base">TokyOh! Anglet</span>
                 <span>© 2026 — Tous droits réservés</span>
             </div>
 
@@ -1201,7 +1202,7 @@
                     const titleEl = document.getElementById('hero-main-title');
                     if (titleEl) {
                         const remainingText = info.name.replace('TokyOh!', '').trim();
-                        titleEl.innerHTML = `<img src="/static/images/3D81CB48-6895-423D-8C39-367D4A3A69E0.png" alt="TokyOh!" class="h-8 sm:h-12 lg:h-14 w-auto object-contain drop-shadow-lg">${remainingText ? `<span>${remainingText}</span>` : ''}`;
+                        titleEl.innerHTML = `<img src="/static/images/3D81CB48-6895-423D-8C39-367D4A3A69E0.png" alt="TokyOh!" class="h-12 sm:h-16 lg:h-20 w-auto object-contain drop-shadow-lg -my-1">${remainingText ? `<span>${remainingText}</span>` : ''}`;
                     }
                 }
                 if (info.slogan) {
@@ -1320,11 +1321,81 @@
                     if (el) el.textContent = info.loyalty_footnote;
                 }
 
+                // Update Top Announcement Bar, Navbar Badge & Footer
+                const topBadgeEl = document.getElementById('top-badge-text');
+                if (topBadgeEl) {
+                    if (info.top_badge) {
+                        topBadgeEl.textContent = info.top_badge;
+                        topBadgeEl.classList.remove('hidden');
+                    } else if (info.top_badge === '') {
+                        topBadgeEl.classList.add('hidden');
+                    }
+                }
+
+                const topLocationEl = document.getElementById('top-location-text');
+                if (topLocationEl && (info.address || info.location_detail)) {
+                    topLocationEl.textContent = [info.address, info.location_detail].filter(Boolean).join(' — ');
+                }
+
+                const topHoursEl = document.getElementById('top-hours');
+                if (topHoursEl && info.opening_hours) {
+                    topHoursEl.innerHTML = `<i class="far fa-clock text-amber-500 mr-1"></i> ${info.opening_hours}`;
+                }
+
+                const navCityBadge = document.getElementById('nav-city-badge');
+                if (navCityBadge) {
+                    if (info.nav_badge) {
+                        navCityBadge.textContent = info.nav_badge;
+                        navCityBadge.classList.remove('hidden');
+                    } else if (info.nav_badge === '') {
+                        navCityBadge.classList.add('hidden');
+                    }
+                }
+
+                const footerBrand = document.getElementById('footer-brand-name');
+                if (footerBrand && info.name) footerBrand.textContent = info.name;
+
+                // Update Contact & Google Map Section
+                const contactSectionTitle = document.getElementById('contact-section-title');
+                if (contactSectionTitle && info.contact_title) contactSectionTitle.textContent = info.contact_title;
+
+                const contactAddressTitle = document.getElementById('contact-address-title');
+                if (contactAddressTitle && info.name) contactAddressTitle.textContent = info.name;
+
                 const contactAddress = document.getElementById('contact-address');
                 if (contactAddress && info.address) contactAddress.textContent = info.address;
 
+                const contactLocationDetail = document.getElementById('contact-location-detail');
+                if (contactLocationDetail) {
+                    if (info.location_detail) {
+                        contactLocationDetail.textContent = info.location_detail;
+                        contactLocationDetail.classList.remove('hidden');
+                    } else {
+                        contactLocationDetail.classList.add('hidden');
+                    }
+                }
+
                 const contactHours = document.getElementById('contact-hours');
                 if (contactHours && info.opening_hours) contactHours.textContent = info.opening_hours;
+
+                const contactHoursNote = document.getElementById('contact-hours-note');
+                if (contactHoursNote) {
+                    if (info.hours_note) {
+                        contactHoursNote.textContent = info.hours_note;
+                        contactHoursNote.classList.remove('hidden');
+                    } else {
+                        contactHoursNote.classList.add('hidden');
+                    }
+                }
+
+                const mapIframe = document.getElementById('contact-map-iframe');
+                if (mapIframe) {
+                    if (info.map_embed_url && info.map_embed_url.trim()) {
+                        mapIframe.src = info.map_embed_url.trim();
+                    } else if (info.address && info.address.trim() && info.address.trim() !== '999 allée du Cadran, 64600 Anglet, France') {
+                        mapIframe.src = `https://maps.google.com/maps?q=${encodeURIComponent(info.address.trim())}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+                    }
+                }
 
                 const contactPhone = document.getElementById('contact-phone');
                 if (contactPhone && info.phone) {

@@ -154,8 +154,8 @@
                 <span>Infos du Restaurant</span>
             </button>
             <button onclick="switchTab('security')" id="tab-btn-security" class="admin-tab px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition flex items-center gap-2 whitespace-nowrap">
-                <i class="fas fa-key"></i>
-                <span>Sécurité</span>
+                <i class="fas fa-database text-emerald-500"></i>
+                <span>Sécurité & Sauvegarde</span>
             </button>
         </div>
 
@@ -793,11 +793,13 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Adresse Complète</label>
-                            <input type="text" id="info-address" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                            <input type="text" id="info-address" placeholder="ex: 999 allée du Cadran, 64600 Anglet, France" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                            <span class="text-[10px] text-stone-400 mt-1 block">Affichée tout en haut de la page, dans la section Contact et pour Google Maps.</span>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Repère de localisation</label>
-                            <input type="text" id="info-location" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Complément d'adresse / Repère</label>
+                            <input type="text" id="info-location" placeholder="ex: À deux pas des Halles des 5 Cantons" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                            <span class="text-[10px] text-stone-400 mt-1 block">Remplace la phrase « À deux pas des Halles des 5 Cantons » (haut de page & section Contact).</span>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Email</label>
@@ -805,7 +807,34 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Horaires de Service</label>
-                            <input type="text" id="info-hours" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                            <input type="text" id="info-hours" placeholder="ex: 11h30 - 14h30 & 18h30 - 22h00" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                            <span class="text-[10px] text-stone-400 mt-1 block">Affichés tout en haut de la page et dans la section Contact (près de Google Maps).</span>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Note sous les horaires</label>
+                            <input type="text" id="info-hours-note" placeholder="ex: Service continu sur place et à emporter" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Titre section Contact</label>
+                            <input type="text" id="info-contact-title" placeholder="ex: TokyOh! au Cœur d'Anglet" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Badge Ville (Haut de page)</label>
+                            <input type="text" id="info-top-badge" placeholder="ex: Anglet (64)" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Badge Ville (À côté du logo)</label>
+                            <input type="text" id="info-nav-badge" placeholder="ex: Anglet" class="w-full px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Lien Google Maps (Embed URL)</label>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input type="text" id="info-map-url" placeholder="Laisser vide pour générer automatiquement la carte depuis l'Adresse Complète" class="flex-1 px-4 py-2.5 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                                <button type="button" onclick="generateMapUrlFromAddress()" class="px-4 py-2.5 bg-stone-200 hover:bg-stone-300 text-stone-800 rounded-xl text-xs font-bold whitespace-nowrap transition">
+                                    <i class="fas fa-map-marked-alt mr-1 text-red-600"></i> Générer depuis l'adresse
+                                </button>
+                            </div>
+                            <span class="text-[10px] text-stone-400 mt-1 block">Si laissé vide, la carte Google Maps se met à jour automatiquement d'après le champ « Adresse Complète ».</span>
                         </div>
                     </div>
 
@@ -845,6 +874,10 @@
                             <label class="block text-[11px] text-stone-500 mb-1">En Español 🇪🇸</label>
                             <textarea id="info-story-es" rows="3" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500"></textarea>
                         </div>
+                        <div>
+                            <label class="block text-[11px] text-stone-500 mb-1">In English 🇬🇧</label>
+                            <textarea id="info-story-en" rows="3" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500"></textarea>
+                        </div>
                     </div>
 
                     <div class="pt-4 border-t border-stone-100 flex justify-end">
@@ -857,8 +890,51 @@
             </div>
         </section>
 
-        <!-- ================= TAB 5: SECURITY ================= -->
-        <section id="tab-content-security" class="tab-pane hidden max-w-lg mx-auto">
+        <!-- ================= TAB 5: SECURITY & BACKUP ================= -->
+        <section id="tab-content-security" class="tab-pane hidden max-w-2xl mx-auto space-y-6">
+            <!-- Backup & Restore Card -->
+            <div class="bg-white rounded-3xl border border-stone-200 shadow-sm p-6 sm:p-8 space-y-5">
+                <div class="border-b border-stone-100 pb-3 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-mincho text-xl font-bold text-stone-900 flex items-center gap-2">
+                            <i class="fas fa-database text-emerald-600"></i>
+                            <span>Sauvegarde & Restauration des Données</span>
+                        </h3>
+                        <p class="text-xs text-stone-500 mt-1">Exportez toutes vos données (plats, catégories, textes, réservations, images) ou restaurez-les en un clic après un déploiement.</p>
+                    </div>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 leading-relaxed">
+                    <i class="fas fa-info-circle text-amber-600 mr-1"></i>
+                    <strong>Astuce Render :</strong> Pour conserver automatiquement vos données à chaque mise à jour sur Render sans jamais les perdre, connectez une base PostgreSQL (variable d'environnement <code class="bg-amber-100 px-1 rounded">DATABASE_URL</code>) ou téléchargez une sauvegarde ci-dessous avant chaque redéploiement.
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="p-4 bg-stone-50 rounded-2xl border border-stone-200 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-bold text-xs text-stone-800 uppercase tracking-wider">1. Exporter les données</h4>
+                            <p class="text-[11px] text-stone-500 mt-1">Télécharge un fichier <code class="bg-white px-1 rounded">.json</code> complet contenant tout le menu, les paramètres et les photos importées.</p>
+                        </div>
+                        <button type="button" onclick="handleDownloadBackup()" class="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2">
+                            <i class="fas fa-download text-emerald-400"></i>
+                            <span>Télécharger la sauvegarde</span>
+                        </button>
+                    </div>
+
+                    <form onsubmit="handleRestoreBackup(event)" class="p-4 bg-stone-50 rounded-2xl border border-stone-200 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h4 class="font-bold text-xs text-stone-800 uppercase tracking-wider">2. Restaurer une sauvegarde</h4>
+                            <input type="file" id="restore-backup-file" accept=".json,application/json" required class="mt-2 block w-full text-[11px] text-stone-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-stone-800 hover:file:bg-stone-200 cursor-pointer">
+                        </div>
+                        <button type="submit" id="restore-backup-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2">
+                            <i class="fas fa-upload"></i>
+                            <span>Restaurer les données</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Password Card -->
             <div class="bg-white rounded-3xl border border-stone-200 shadow-sm p-6 sm:p-8 space-y-5">
                 <div class="border-b border-stone-100 pb-3">
                     <h3 class="font-mincho text-xl font-bold text-stone-900">Modifier le Mot de Passe Admin</h3>
@@ -1095,6 +1171,10 @@
                     <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Description (Español 🇪🇸)</label>
                     <textarea id="dish-form-desc-es" rows="2" placeholder="Descripción del plato en español..." class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500"></textarea>
                 </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Description (English 🇬🇧)</label>
+                    <textarea id="dish-form-desc-en" rows="2" placeholder="Dish description in English..." class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500"></textarea>
+                </div>
 
                 <!-- Badges and Options -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1319,6 +1399,60 @@
         </div>
     </div>
 
+    <!-- ================= MODAL: EDIT CATEGORY ================= -->
+    <div id="category-form-modal" onclick="if(event.target.id === 'category-form-modal') closeCategoryModal()" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center p-4 cursor-pointer">
+        <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto custom-scrollbar shadow-2xl p-6 sm:p-8 relative cursor-default">
+            <div class="flex justify-between items-center border-b border-stone-100 pb-4 mb-5">
+                <h3 class="font-mincho text-xl font-bold text-stone-900">
+                    Modifier la Catégorie
+                </h3>
+                <button onclick="closeCategoryModal()" class="text-stone-400 hover:text-stone-800 text-lg w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleUpdateCategory(event)" class="space-y-4">
+                <input type="hidden" id="edit-cat-id" value="">
+
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Identifiant (Slug) *</label>
+                    <input type="text" id="edit-cat-slug" required class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Nom en Français *</label>
+                    <input type="text" id="edit-cat-name-fr" required class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Nom en Español 🇪🇸</label>
+                    <input type="text" id="edit-cat-name-es" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Nom en English 🇬🇧</label>
+                    <input type="text" id="edit-cat-name-en" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Kanji Japonais</label>
+                        <input type="text" id="edit-cat-kanji" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">Ordre d'affichage</label>
+                        <input type="number" id="edit-cat-sort" class="w-full px-3 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs focus:outline-none focus:border-red-500">
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-stone-100 flex items-center justify-end gap-3">
+                    <button type="button" onclick="closeCategoryModal()" class="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-100 font-bold text-xs uppercase tracking-wider transition">
+                        Annuler
+                    </button>
+                    <button type="submit" id="edit-cat-save-btn" class="bg-red-600 hover:bg-red-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs uppercase tracking-wider transition shadow">
+                        Enregistrer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 border border-stone-700 text-xs font-semibold">
         <i id="toast-icon" class="fas fa-check-circle text-emerald-400 text-base"></i>
@@ -1438,7 +1572,7 @@
             let filtered = allDishes.filter(d => {
                 if (catFilter !== 'all' && d.category_id != catFilter) return false;
                 if (query) {
-                    const str = (d.name_fr + ' ' + (d.name_es || '') + ' ' + (d.kanji || '')).toLowerCase();
+                    const str = (d.name_fr + ' ' + (d.name_es || '') + ' ' + (d.name_en || '') + ' ' + (d.kanji || '')).toLowerCase();
                     if (!str.includes(query)) return false;
                 }
                 return true;
@@ -1479,6 +1613,7 @@
                 document.getElementById('dish-form-kanji').value = dish.kanji || '';
                 document.getElementById('dish-form-desc-fr').value = dish.description_fr || '';
                 document.getElementById('dish-form-desc-es').value = dish.description_es || '';
+                document.getElementById('dish-form-desc-en').value = dish.description_en || '';
                 document.getElementById('dish-form-badge').value = dish.badge || '';
                 document.getElementById('dish-form-dietary').value = dish.dietary_tags || '';
                 document.getElementById('dish-form-allergens').value = dish.allergens || '';
@@ -1495,6 +1630,7 @@
                 document.getElementById('dish-form-kanji').value = '';
                 document.getElementById('dish-form-desc-fr').value = '';
                 document.getElementById('dish-form-desc-es').value = '';
+                document.getElementById('dish-form-desc-en').value = '';
                 document.getElementById('dish-form-badge').value = '';
                 document.getElementById('dish-form-dietary').value = '';
                 document.getElementById('dish-form-allergens').value = '';
@@ -1542,6 +1678,7 @@
                 kanji: document.getElementById('dish-form-kanji').value.trim(),
                 description_fr: document.getElementById('dish-form-desc-fr').value.trim(),
                 description_es: document.getElementById('dish-form-desc-es').value.trim(),
+                description_en: document.getElementById('dish-form-desc-en').value.trim(),
                 badge: document.getElementById('dish-form-badge').value.trim(),
                 dietary_tags: document.getElementById('dish-form-dietary').value.trim(),
                 allergens: document.getElementById('dish-form-allergens').value.trim(),
@@ -1634,15 +1771,76 @@
                                 <span class="font-mincho text-xs text-red-600 font-semibold">${cat.kanji || ''}</span>
                                 <span class="text-[10px] bg-stone-200 text-stone-600 px-1.5 py-0.5 rounded font-mono">slug: ${cat.slug}</span>
                             </div>
-                            <span class="text-xs text-stone-400 block mt-0.5">Es: ${cat.name_es || cat.name_es} • En: ${cat.name_en} • Ordre: ${cat.sort_order}</span>
+                            <span class="text-xs text-stone-400 block mt-0.5">Es: ${cat.name_es || '-'} • En: ${cat.name_en || '-'} • Ordre: ${cat.sort_order}</span>
                         </div>
-                        <button onclick="deleteCategory(${cat.id})" class="text-stone-400 hover:text-red-600 p-2 text-xs transition" title="Supprimer">
-                            <i class="fas fa-trash-alt"></i>
-                        </button>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="editCategory(${cat.id})" class="w-8 h-8 rounded-lg bg-white border border-stone-200 hover:bg-stone-200 text-stone-700 transition flex items-center justify-center text-xs" title="Modifier">
+                                <i class="fas fa-pencil-alt"></i>
+                            </button>
+                            <button onclick="deleteCategory(${cat.id})" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center justify-center text-xs" title="Supprimer">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
                     </div>
                 `;
             });
             container.innerHTML = html;
+        }
+
+        function editCategory(id) {
+            const cat = allCategories.find(c => c.id === id);
+            if (!cat) return;
+            document.getElementById('edit-cat-id').value = cat.id;
+            document.getElementById('edit-cat-slug').value = cat.slug || '';
+            document.getElementById('edit-cat-name-fr').value = cat.name_fr || '';
+            document.getElementById('edit-cat-name-es').value = cat.name_es || '';
+            document.getElementById('edit-cat-name-en').value = cat.name_en || '';
+            document.getElementById('edit-cat-kanji').value = cat.kanji || '';
+            document.getElementById('edit-cat-sort').value = cat.sort_order ?? 0;
+            document.getElementById('category-form-modal').classList.remove('hidden');
+        }
+
+        function closeCategoryModal() {
+            document.getElementById('category-form-modal').classList.add('hidden');
+        }
+
+        async function handleUpdateCategory(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-cat-id').value;
+            const btn = document.getElementById('edit-cat-save-btn');
+            btn.disabled = true;
+
+            const payload = {
+                slug: document.getElementById('edit-cat-slug').value.trim(),
+                name_fr: document.getElementById('edit-cat-name-fr').value.trim(),
+                name_es: document.getElementById('edit-cat-name-es').value.trim(),
+                name_en: document.getElementById('edit-cat-name-en').value.trim(),
+                kanji: document.getElementById('edit-cat-kanji').value.trim(),
+                sort_order: parseInt(document.getElementById('edit-cat-sort').value || '0', 10)
+            };
+
+            try {
+                const res = await fetch(`/api/categories/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    showToast('Catégorie mise à jour avec succès !');
+                    closeCategoryModal();
+                    await fetchCategories();
+                    await fetchDishes();
+                    updateStats();
+                } else {
+                    alert(data.error || 'Erreur lors de la mise à jour.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Erreur réseau.');
+            } finally {
+                btn.disabled = false;
+            }
         }
 
         async function handleCreateCategory(e) {
@@ -1894,6 +2092,11 @@
                 setVal('info-location', restaurantInfo.location_detail);
                 setVal('info-email', restaurantInfo.email);
                 setVal('info-hours', restaurantInfo.opening_hours);
+                setVal('info-hours-note', restaurantInfo.hours_note || 'Service continu sur place et à emporter');
+                setVal('info-contact-title', restaurantInfo.contact_title || "TokyOh! au Cœur d'Anglet");
+                setVal('info-top-badge', restaurantInfo.top_badge || 'Anglet (64)');
+                setVal('info-nav-badge', restaurantInfo.nav_badge || 'Anglet');
+                setVal('info-map-url', restaurantInfo.map_embed_url || '');
                 setVal('info-ubereats', restaurantInfo.ubereats_url);
                 setVal('info-deliveroo', restaurantInfo.deliveroo_url);
                 setVal('info-instagram', restaurantInfo.instagram_url);
@@ -1901,6 +2104,7 @@
                 setVal('info-tiktok', restaurantInfo.tiktok_url);
                 setVal('info-story-fr', restaurantInfo.story_fr);
                 setVal('info-story-es', restaurantInfo.story_es);
+                setVal('info-story-en', restaurantInfo.story_en);
 
                 // Formule Gourmande tab
                 setVal('gourmand-badge-top-input', restaurantInfo.gourmand_badge_top);
@@ -2069,6 +2273,7 @@
                     document.getElementById('info-slogan').value = restaurantInfo.slogan || '';
                     document.getElementById('info-story-fr').value = restaurantInfo.story_fr || '';
                     document.getElementById('info-story-es').value = restaurantInfo.story_es || '';
+                    document.getElementById('info-story-en').value = restaurantInfo.story_en || '';
 
                     showToast('Bannière Hero mise à jour avec succès !');
                 } else {
@@ -2099,13 +2304,19 @@
                 location_detail: document.getElementById('info-location').value.trim(),
                 email: document.getElementById('info-email').value.trim(),
                 opening_hours: document.getElementById('info-hours').value.trim(),
+                hours_note: document.getElementById('info-hours-note').value.trim(),
+                contact_title: document.getElementById('info-contact-title').value.trim(),
+                top_badge: document.getElementById('info-top-badge').value.trim(),
+                nav_badge: document.getElementById('info-nav-badge').value.trim(),
+                map_embed_url: document.getElementById('info-map-url').value.trim(),
                 ubereats_url: document.getElementById('info-ubereats').value.trim(),
                 deliveroo_url: document.getElementById('info-deliveroo').value.trim(),
                 instagram_url: document.getElementById('info-instagram').value.trim(),
                 facebook_url: document.getElementById('info-facebook').value.trim(),
                 tiktok_url: document.getElementById('info-tiktok').value.trim(),
                 story_fr: document.getElementById('info-story-fr').value.trim(),
-                story_es: document.getElementById('info-story-es').value.trim()
+                story_es: document.getElementById('info-story-es').value.trim(),
+                story_en: document.getElementById('info-story-en').value.trim()
             };
 
             try {
@@ -2122,6 +2333,7 @@
                     document.getElementById('hero-slogan-input').value = restaurantInfo.slogan || '';
                     document.getElementById('hero-story-fr-input').value = restaurantInfo.story_fr || '';
                     document.getElementById('hero-story-es-input').value = restaurantInfo.story_es || '';
+                    document.getElementById('hero-story-en-input').value = restaurantInfo.story_en || '';
 
                     showToast('Informations du restaurant mises à jour !');
                 } else {
@@ -2828,6 +3040,57 @@
             document.getElementById('loyalty-img-url-input').value = '';
             updateLoyaltyImgPreview('');
             showToast('Image désactivée. Le bloc interactif par défaut sera affiché. Cliquez sur Enregistrer.');
+        }
+
+        function generateMapUrlFromAddress() {
+            const addr = document.getElementById('info-address').value.trim();
+            if (!addr) {
+                alert("Veuillez d'abord renseigner l'adresse complète.");
+                return;
+            }
+            const url = `https://maps.google.com/maps?q=${encodeURIComponent(addr)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+            document.getElementById('info-map-url').value = url;
+            showToast('Lien Google Maps généré ! Cliquez sur Enregistrer.');
+        }
+
+        function handleDownloadBackup() {
+            window.location.href = '/api/admin/backup';
+            showToast('Téléchargement de la sauvegarde lancé...');
+        }
+
+        async function handleRestoreBackup(e) {
+            e.preventDefault();
+            const fileInput = document.getElementById('restore-backup-file');
+            if (!fileInput.files || !fileInput.files[0]) return;
+            if (!confirm('Attention : cette opération va remplacer les données actuelles par celles du fichier de sauvegarde. Continuer ?')) return;
+
+            const btn = document.getElementById('restore-backup-btn');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i> Restauration...`;
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                const res = await fetch('/api/admin/restore', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showToast('Sauvegarde restaurée avec succès !');
+                    fileInput.value = '';
+                    await loadAllData();
+                } else {
+                    alert(data.error || 'Échec de la restauration.');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Erreur réseau lors de la restauration.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fas fa-upload"></i> <span>Restaurer les données</span>`;
+            }
         }
 
     </script>

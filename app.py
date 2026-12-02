@@ -1,7 +1,10 @@
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from PIL import Image
+import base64
+import json
+import mimetypes
 import os
 import sys
 import uuid
@@ -24,7 +27,10 @@ CORS(app)
 # Ensure database tables and initial data are ready on startup (important for Gunicorn/Render)
 database.init_db()
 
-UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
+if database.DATA_DIR != database.BASE_DIR:
+    UPLOAD_FOLDER = os.path.join(database.DATA_DIR, 'uploads')
+else:
+    UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024 # 16 MB
@@ -583,29 +589,42 @@ def update_delete_category(cat_id):
         return jsonify({'success': True})
 
     data = request.get_json() or {}
-    c.execute('''
-    UPDATE categories SET
-        slug = ?,
-        name_fr = ?,
-        name_vi = ?,
-        name_en = ?,
-        name_es = ?,
-        kanji = ?,
-        sort_order = ?
-    WHERE id = ?
-    ''', (
-        data.get('slug', '').strip(),
-        data.get('name_fr', '').strip(),
-        data.get('name_vi', '').strip(),
-        data.get('name_en', '').strip(),
-        (data.get('name_es') or data.get('name_vi') or '').strip(),
-        data.get('kanji', '').strip(),
-        int(data.get('sort_order', 0)),
-        cat_id
-    ))
-    conn.commit()
+    existing = c.execute('SELECT * FROM categories WHERE id = ?', (cat_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({'error': 'Catégorie introuvable.'}), 404
+
+    slug = (data.get('slug') or existing['slug']).strip().lower()
+    name_fr = (data.get('name_fr') or '').strip()
+    if not slug or not name_fr:
+        conn.close()
+        return jsonify({'error': 'Slug et nom en français requis.'}), 400
+
+    name_vi = (data.get('name_vi') if 'name_vi' in data and data.get('name_vi') is not None else existing['name_vi'] or name_fr).strip()
+    name_en = (data.get('name_en') or name_fr).strip()
+    name_es = (data.get('name_es') or existing['name_es'] or name_fr).strip()
+    kanji = (data.get('kanji') or '').strip()
+    sort_order = int(data.get('sort_order', existing['sort_order'] or 0))
+
+    try:
+        c.execute('''
+        UPDATE categories SET
+            slug = ?,
+            name_fr = ?,
+            name_vi = ?,
+            name_en = ?,
+            name_es = ?,
+            kanji = ?,
+            sort_order = ?
+        WHERE id = ?
+        ''', (slug, name_fr, name_vi, name_en, name_es, kanji, sort_order, cat_id))
+        conn.commit()
+    except Exception as e:
+        conn.close()
+        return jsonify({'error': f'Impossible de mettre à jour la catégorie (slug déjà utilisé ?): {e}'}), 400
+
     conn.close()
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'message': 'Catégorie mise à jour avec succès.'})
 
 # ----------------- ADMIN SETTINGS API -----------------
 
@@ -685,7 +704,12 @@ def update_info():
         loyalty_reward = ?,
         loyalty_title = ?,
         loyalty_desc = ?,
-        loyalty_footnote = ?
+        loyalty_footnote = ?,
+        top_badge = ?,
+        nav_badge = ?,
+        hours_note = ?,
+        map_embed_url = ?,
+        contact_title = ?
     WHERE id = 1
     ''', (
         val('name', 'TokyOh! Anglet'),
@@ -746,7 +770,12 @@ def update_info():
         val('loyalty_reward', '10 TAMPONS = 1 BENTO OFFERT'),
         val('loyalty_title', 'Votre Fidélité Récompensée !'),
         val('loyalty_desc', 'Demandez votre carte de fidélité gratuite lors de votre passage chez TokyOh! Anglet. Pour chaque bento acheté, obtenez 1 tampon. Dès 10 tampons cumulés, votre 11ᵉ bento classique vous est offert !'),
-        val('loyalty_footnote', 'Disponible sur place & à emporter au 999 allée du Cadran, Anglet')
+        val('loyalty_footnote', 'Disponible sur place & à emporter au 999 allée du Cadran, Anglet'),
+        val('top_badge', 'Anglet (64)'),
+        val('nav_badge', 'Anglet'),
+        val('hours_note', 'Service continu sur place et à emporter'),
+        val('map_embed_url', ''),
+        val('contact_title', "TokyOh! au Cœur d'Anglet")
     ))
     conn.commit()
     updated_row = c.execute('SELECT * FROM restaurant_info WHERE id = 1').fetchone()
@@ -787,7 +816,24 @@ def update_reservation(res_id):
     conn.close()
     return jsonify({'success': True, 'status': status})
 
-# ----------------- FILE UPLOAD API -----------------
+# ----------------- FILE UPLOAD & MEDIA PERSISTENCE API -----------------
+
+@app.route('/static/uploads/<path:filename>')
+def serve_uploaded_media(filename):
+    safe_name = os.path.basename(filename)
+    disk_path = os.path.join(app.config['UPLOAD_FOLDER'], safe_name)
+    if os.path.exists(disk_path):
+        return send_from_directory(app.config['UPLOAD_FOLDER'], safe_name)
+
+    # Fallback: serve from database media_files (survives Render ephemeral filesystem resets)
+    conn = database.get_db()
+    c = conn.cursor()
+    row = c.execute('SELECT mime_type, data FROM media_files WHERE filename = ?', (safe_name,)).fetchone()
+    conn.close()
+    if row:
+        raw_bytes = bytes(row['data'])
+        return Response(raw_bytes, mimetype=row['mime_type'] or 'application/octet-stream')
+    return jsonify({'error': 'Image introuvable.'}), 404
 
 @app.route('/api/upload', methods=['POST'])
 def upload_image():
@@ -815,13 +861,172 @@ def upload_image():
             if img.width > 1200 or img.height > 1200:
                 img.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
             img.save(save_path, quality=90, optimize=True)
-        except Exception as e:
+        except Exception:
+            file.stream.seek(0)
             file.save(save_path)
+
+        # Persist uploaded bytes in DB so image survives Render deploys
+        try:
+            with open(save_path, 'rb') as fp:
+                raw_bytes = fp.read()
+            mime = mimetypes.guess_type(unique_name)[0] or f'image/{ext}'
+            conn = database.get_db()
+            c = conn.cursor()
+            c.execute('DELETE FROM media_files WHERE filename = ?', (unique_name,))
+            c.execute(
+                'INSERT INTO media_files (filename, mime_type, data) VALUES (?, ?, ?)',
+                (unique_name, mime, raw_bytes)
+            )
+            conn.commit()
+            conn.close()
+        except Exception as e:
+            print('Warning saving media to DB:', e)
 
         url = f'/static/uploads/{unique_name}'
         return jsonify({'success': True, 'url': url})
 
     return jsonify({'error': 'Format de fichier non supporté.'}), 400
+
+# ----------------- BACKUP & RESTORE API -----------------
+
+@app.route('/api/admin/backup', methods=['GET'])
+def export_backup():
+    if not is_admin():
+        return jsonify({'error': 'Non autorisé.'}), 403
+
+    conn = database.get_db()
+    c = conn.cursor()
+    backup = {
+        'version': 1,
+        'exported_at': datetime.datetime.utcnow().isoformat() + 'Z',
+        'categories': [dict(r) for r in c.execute('SELECT * FROM categories ORDER BY id ASC').fetchall()],
+        'dishes': [dict(r) for r in c.execute('SELECT * FROM dishes ORDER BY id ASC').fetchall()],
+        'restaurant_info': [dict(r) for r in c.execute('SELECT * FROM restaurant_info ORDER BY id ASC').fetchall()],
+        'lexicon': [dict(r) for r in c.execute('SELECT * FROM lexicon ORDER BY id ASC').fetchall()],
+        'allergens': [dict(r) for r in c.execute('SELECT * FROM allergens ORDER BY id ASC').fetchall()],
+        'reservations': [dict(r) for r in c.execute('SELECT * FROM reservations ORDER BY id ASC').fetchall()],
+        'media_files': []
+    }
+    media_rows = c.execute('SELECT filename, mime_type, data FROM media_files').fetchall()
+    for mr in media_rows:
+        backup['media_files'].append({
+            'filename': mr['filename'],
+            'mime_type': mr['mime_type'],
+            'data_b64': base64.b64encode(bytes(mr['data'])).decode('ascii')
+        })
+    conn.close()
+
+    # Also include any disk-only files in UPLOAD_FOLDER
+    seen_files = {m['filename'] for m in backup['media_files']}
+    if os.path.exists(app.config['UPLOAD_FOLDER']):
+        for fname in os.listdir(app.config['UPLOAD_FOLDER']):
+            fpath = os.path.join(app.config['UPLOAD_FOLDER'], fname)
+            if os.path.isfile(fpath) and fname not in seen_files:
+                with open(fpath, 'rb') as fp:
+                    backup['media_files'].append({
+                        'filename': fname,
+                        'mime_type': mimetypes.guess_type(fname)[0] or 'application/octet-stream',
+                        'data_b64': base64.b64encode(fp.read()).decode('ascii')
+                    })
+
+    date_str = datetime.datetime.now().strftime('%Y-%m-%d_%H%M')
+    payload = json.dumps(backup, ensure_ascii=False, indent=2, default=str)
+    return Response(
+        payload,
+        mimetype='application/json',
+        headers={'Content-Disposition': f'attachment; filename=tokyoh_backup_{date_str}.json'}
+    )
+
+@app.route('/api/admin/restore', methods=['POST'])
+def restore_backup():
+    if not is_admin():
+        return jsonify({'error': 'Non autorisé.'}), 403
+
+    try:
+        if 'file' in request.files:
+            raw = request.files['file'].read().decode('utf-8')
+            data = json.loads(raw)
+        else:
+            data = request.get_json() or {}
+    except Exception as e:
+        return jsonify({'error': f'Fichier de sauvegarde invalide : {e}'}), 400
+
+    if not isinstance(data, dict) or ('dishes' not in data and 'restaurant_info' not in data):
+        return jsonify({'error': 'Format de sauvegarde non reconnu.'}), 400
+
+    conn = database.get_db()
+    c = conn.cursor()
+
+    try:
+        # Clear content tables in FK-safe order
+        for tbl in ['dishes', 'categories', 'restaurant_info', 'lexicon', 'allergens', 'reservations']:
+            if tbl in data:
+                c.execute(f'DELETE FROM {tbl}')
+
+        def insert_rows(tbl, rows):
+            if not rows:
+                return
+            # Get valid columns from existing schema
+            if database.IS_POSTGRES:
+                col_rows = c.execute(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
+                    (tbl,)
+                ).fetchall()
+                valid_cols = {r['column_name'] for r in col_rows}
+            else:
+                col_rows = c.execute(f'PRAGMA table_info({tbl})').fetchall()
+                valid_cols = {r['name'] for r in col_rows}
+
+            for row in rows:
+                cols = [k for k in row.keys() if k in valid_cols]
+                if not cols:
+                    continue
+                placeholders = ', '.join(['?'] * len(cols))
+                col_sql = ', '.join(cols)
+                vals = [row[k] for k in cols]
+                # Use raw cursor on Postgres to allow explicit id inserts without RETURNING id issues
+                if database.IS_POSTGRES:
+                    raw_cur = conn._conn.cursor()
+                    pg_ph = ', '.join(['%s'] * len(cols))
+                    raw_cur.execute(f'INSERT INTO {tbl} ({col_sql}) VALUES ({pg_ph})', vals)
+                else:
+                    c.execute(f'INSERT INTO {tbl} ({col_sql}) VALUES ({placeholders})', vals)
+
+        insert_rows('categories', data.get('categories', []))
+        insert_rows('dishes', data.get('dishes', []))
+        insert_rows('restaurant_info', data.get('restaurant_info', []))
+        insert_rows('lexicon', data.get('lexicon', []))
+        insert_rows('allergens', data.get('allergens', []))
+        insert_rows('reservations', data.get('reservations', []))
+
+        # Restore media files
+        for mf in data.get('media_files', []):
+            fname = os.path.basename(mf.get('filename', ''))
+            b64 = mf.get('data_b64', '')
+            if not fname or not b64:
+                continue
+            raw_bytes = base64.b64decode(b64)
+            mime = mf.get('mime_type') or 'application/octet-stream'
+            c.execute('DELETE FROM media_files WHERE filename = ?', (fname,))
+            c.execute('INSERT INTO media_files (filename, mime_type, data) VALUES (?, ?, ?)', (fname, mime, raw_bytes))
+            with open(os.path.join(app.config['UPLOAD_FOLDER'], fname), 'wb') as fp:
+                fp.write(raw_bytes)
+
+        if database.IS_POSTGRES:
+            raw_cur = conn._conn.cursor()
+            for tbl in ['categories', 'dishes', 'lexicon', 'allergens', 'reservations']:
+                raw_cur.execute(
+                    f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'), COALESCE((SELECT MAX(id) FROM {tbl}), 1), true)"
+                )
+
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        conn.close()
+        return jsonify({'error': f'Erreur lors de la restauration : {e}'}), 500
+
+    conn.close()
+    return jsonify({'success': True, 'message': 'Sauvegarde restaurée avec succès !'})
 
 import threading
 import webbrowser

@@ -3,30 +3,172 @@ import hashlib
 import json
 import os
 import sys
+import shutil
+import re
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable)
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-DB_PATH = os.path.join(BASE_DIR, 'tokyoh.db')
+DATA_DIR = os.environ.get('DATA_DIR', BASE_DIR).strip() or BASE_DIR
+os.makedirs(DATA_DIR, exist_ok=True)
+
+BUNDLED_DB_PATH = os.path.join(BASE_DIR, 'tokyoh.db')
+DB_PATH = os.path.join(DATA_DIR, 'tokyoh.db')
+
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+if DATABASE_URL.startswith('postgres://'):
+    DATABASE_URL = 'postgresql://' + DATABASE_URL[len('postgres://'):]
+
+IS_POSTGRES = DATABASE_URL.startswith('postgresql://')
+
+if IS_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
+
+    class PGCursorWrapper:
+        """Wraps a psycopg2 cursor to support SQLite-style '?' placeholders and lastrowid."""
+        _SERIAL_TABLES = {'categories', 'dishes', 'reservations', 'admin_users', 'lexicon', 'allergens'}
+
+        def __init__(self, cursor):
+            self._cursor = cursor
+            self.lastrowid = None
+
+        @staticmethod
+        def _convert_sql(sql):
+            return sql.replace('?', '%s')
+
+        def execute(self, sql, params=None):
+            converted = self._convert_sql(sql)
+            stripped = converted.strip()
+            upper = stripped.upper()
+            self.lastrowid = None
+
+            match = re.match(r'^INSERT\s+INTO\s+([a-zA-Z_][a-zA-Z0-9_]*)', upper)
+            should_returning = (
+                match is not None
+                and match.group(1).lower() in self._SERIAL_TABLES
+                and 'RETURNING' not in upper
+            )
+            if should_returning:
+                converted = stripped.rstrip(';') + ' RETURNING id'
+
+            if params is None:
+                self._cursor.execute(converted)
+            else:
+                self._cursor.execute(converted, tuple(params) if not isinstance(params, (list, tuple)) else params)
+
+            if should_returning:
+                row = self._cursor.fetchone()
+                if row:
+                    self.lastrowid = row['id']
+            return self
+
+        def executemany(self, sql, seq_of_params):
+            converted = self._convert_sql(sql)
+            self._cursor.executemany(converted, seq_of_params)
+            return self
+
+        def fetchone(self):
+            return self._cursor.fetchone()
+
+        def fetchall(self):
+            return self._cursor.fetchall()
+
+        def __getattr__(self, name):
+            return getattr(self._cursor, name)
+
+    class PGConnectionWrapper:
+        """Wraps a psycopg2 connection so callers use the same interface as sqlite3."""
+        def __init__(self, conn):
+            self._conn = conn
+
+        def cursor(self):
+            return PGCursorWrapper(self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor))
+
+        def commit(self):
+            self._conn.commit()
+
+        def rollback(self):
+            self._conn.rollback()
+
+        def close(self):
+            self._conn.close()
+
+        def __getattr__(self, name):
+            return getattr(self._conn, name)
 
 def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode('utf-8')).hexdigest()
 
 def get_db():
+    if IS_POSTGRES:
+        conn = psycopg2.connect(DATABASE_URL)
+        return PGConnectionWrapper(conn)
+    if DATA_DIR != BASE_DIR and not os.path.exists(DB_PATH) and os.path.exists(BUNDLED_DB_PATH):
+        shutil.copy2(BUNDLED_DB_PATH, DB_PATH)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
+def _migrate_sqlite_to_postgres(pg_conn, pg_cursor):
+    """Copies initial data from the bundled tokyoh.db into a fresh PostgreSQL database."""
+    if not os.path.exists(BUNDLED_DB_PATH):
+        return False
+    src = sqlite3.connect(BUNDLED_DB_PATH)
+    src.row_factory = sqlite3.Row
+    try:
+        tables = [
+            ('categories', 'id'),
+            ('dishes', 'id'),
+            ('restaurant_info', None),
+            ('reservations', 'id'),
+            ('admin_users', 'id'),
+            ('lexicon', 'id'),
+            ('allergens', 'id'),
+            ('media_files', None),
+        ]
+        cnt_row = src.execute('SELECT COUNT(*) as cnt FROM categories').fetchone()
+        if not cnt_row or cnt_row['cnt'] == 0:
+            return False
+
+        for tbl, serial_col in tables:
+            try:
+                rows = [dict(r) for r in src.execute(f'SELECT * FROM {tbl}').fetchall()]
+            except Exception:
+                continue
+            if not rows:
+                continue
+            cols = list(rows[0].keys())
+            placeholders = ', '.join(['%s'] * len(cols))
+            col_list = ', '.join(cols)
+            raw_cur = pg_conn._conn.cursor()
+            for r in rows:
+                vals = [r[c] for c in cols]
+                raw_cur.execute(
+                    f'INSERT INTO {tbl} ({col_list}) VALUES ({placeholders}) ON CONFLICT DO NOTHING',
+                    vals
+                )
+            if serial_col:
+                raw_cur.execute(
+                    f"SELECT setval(pg_get_serial_sequence('{tbl}', '{serial_col}'), COALESCE((SELECT MAX({serial_col}) FROM {tbl}), 1), true)"
+                )
+        pg_conn.commit()
+        return True
+    finally:
+        src.close()
+
 def init_db():
     conn = get_db()
     cursor = conn.cursor()
+    pk_auto = 'SERIAL PRIMARY KEY' if IS_POSTGRES else 'INTEGER PRIMARY KEY AUTOINCREMENT'
+    blob_type = 'BYTEA' if IS_POSTGRES else 'BLOB'
 
     # 1. Categories
-    cursor.execute('''
+    cursor.execute(f'''
     CREATE TABLE IF NOT EXISTS categories (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_auto},
         slug TEXT UNIQUE NOT NULL,
         name_fr TEXT NOT NULL,
         name_vi TEXT NOT NULL,
@@ -38,9 +180,9 @@ def init_db():
     ''')
 
     # 2. Dishes
-    cursor.execute('''
+    cursor.execute(f'''
     CREATE TABLE IF NOT EXISTS dishes (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_auto},
         category_id INTEGER NOT NULL,
         name_fr TEXT NOT NULL,
         name_vi TEXT,
@@ -53,17 +195,17 @@ def init_db():
         description_es TEXT,
         price REAL NOT NULL,
         image_url TEXT,
-        badge TEXT DEFAULT '',
-        dietary_tags TEXT DEFAULT '',
-        allergens TEXT DEFAULT '',
-        protein_options TEXT DEFAULT '',
+        badge TEXT,
+        dietary_tags TEXT,
+        allergens TEXT,
+        protein_options TEXT,
         is_available INTEGER DEFAULT 1,
         sort_order INTEGER DEFAULT 0,
         FOREIGN KEY (category_id) REFERENCES categories (id)
     )
     ''')
 
-    # 3. Restaurant Info
+    # 3. Restaurant Info & Settings
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS restaurant_info (
         id INTEGER PRIMARY KEY,
@@ -99,7 +241,7 @@ def init_db():
         allergen_desc_vi TEXT DEFAULT 'Tuân thủ nghiêm ngặt quy định an toàn thực phẩm của Pháp và EU, chúng tôi công khai minh bạch tất cả các nhóm dị ứng trong thực đơn.',
         allergen_desc_en TEXT DEFAULT 'In full compliance with French and EU food safety standards, we display all major allergens present in our dishes with total transparency.',
         allergen_desc_es TEXT DEFAULT 'Cumpliendo rigurosamente con la normativa europea de seguridad alimentaria, mostramos con total transparencia todos los alérgenos presentes en nuestras recetas.',
-        allergen_note_fr TEXT DEFAULT 'Merci de signaler toute allergie ou intolérance à notre équipe lors de votre commande afin que nous adaptions votre plat với le plus grand soin.',
+        allergen_note_fr TEXT DEFAULT 'Merci de signaler toute allergie ou intolérance à notre équipe lors de votre commande afin que nous adaptions votre plat avec le plus grand soin.',
         allergen_note_vi TEXT DEFAULT 'Vui lòng thông báo cho nhân viên nếu bạn có bất kỳ dị ứng nào khi gọi món để đầu bếp chế biến phù hợp nhất.',
         allergen_note_en TEXT DEFAULT 'Please inform our team of any food allergies or intolerances when ordering so we can prepare your dish with extra care.',
         allergen_note_es TEXT DEFAULT 'Por favor, informe a nuestro equipo de cualquier alergia o intolerancia al realizar su pedido para que podamos adaptar su plato con el mayor cuidado.',
@@ -125,14 +267,19 @@ def init_db():
         loyalty_reward TEXT DEFAULT '10 TAMPONS = 1 BENTO OFFERT',
         loyalty_title TEXT DEFAULT 'Votre Fidélité Récompensée !',
         loyalty_desc TEXT DEFAULT 'Demandez votre carte de fidélité gratuite lors de votre passage chez TokyOh! Anglet. Pour chaque bento acheté, obtenez 1 tampon. Dès 10 tampons cumulés, votre 11ᵉ bento classique vous est offert !',
-        loyalty_footnote TEXT DEFAULT 'Disponible sur place & à emporter au 999 allée du Cadran, Anglet'
+        loyalty_footnote TEXT DEFAULT 'Disponible sur place & à emporter au 999 allée du Cadran, Anglet',
+        top_badge TEXT DEFAULT 'Anglet (64)',
+        nav_badge TEXT DEFAULT 'Anglet',
+        hours_note TEXT DEFAULT 'Service continu sur place et à emporter',
+        map_embed_url TEXT DEFAULT '',
+        contact_title TEXT DEFAULT 'TokyOh! au Cœur d''Anglet'
     )
     ''')
 
     # 4. Reservations
-    cursor.execute('''
+    cursor.execute(f'''
     CREATE TABLE IF NOT EXISTS reservations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_auto},
         customer_name TEXT NOT NULL,
         phone TEXT NOT NULL,
         email TEXT,
@@ -146,9 +293,9 @@ def init_db():
     ''')
 
     # 5. Admin Users
-    cursor.execute('''
+    cursor.execute(f'''
     CREATE TABLE IF NOT EXISTS admin_users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_auto},
         username TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -156,9 +303,9 @@ def init_db():
     ''')
 
     # 6. Japanese Culinary Lexicon
-    cursor.execute('''
+    cursor.execute(f'''
     CREATE TABLE IF NOT EXISTS lexicon (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_auto},
         term TEXT NOT NULL,
         kanji TEXT,
         definition_fr TEXT,
@@ -171,9 +318,9 @@ def init_db():
     ''')
 
     # 7. Allergens Guide
-    cursor.execute('''
+    cursor.execute(f'''
     CREATE TABLE IF NOT EXISTS allergens (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        id {pk_auto},
         name_fr TEXT NOT NULL,
         name_vi TEXT,
         name_en TEXT,
@@ -188,7 +335,19 @@ def init_db():
     )
     ''')
 
-    # Ensure Spanish columns and settings exist in existing database tables
+    # 8. Uploaded Media Files (persisted in DB so images survive Render redeploys)
+    cursor.execute(f'''
+    CREATE TABLE IF NOT EXISTS media_files (
+        filename TEXT PRIMARY KEY,
+        mime_type TEXT NOT NULL,
+        data {blob_type} NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    ''')
+
+    conn.commit()
+
+    # Ensure new columns exist in existing database tables
     for tbl, cols in [
         ('categories', [('name_es', 'TEXT')]),
         ('dishes', [('name_es', 'TEXT'), ('description_es', 'TEXT')]),
@@ -219,7 +378,12 @@ def init_db():
             ('loyalty_reward', "TEXT DEFAULT '10 TAMPONS = 1 BENTO OFFERT'"),
             ('loyalty_title', "TEXT DEFAULT 'Votre Fidélité Récompensée !'"),
             ('loyalty_desc', "TEXT DEFAULT 'Demandez votre carte de fidélité gratuite lors de votre passage chez TokyOh! Anglet. Pour chaque bento acheté, obtenez 1 tampon. Dès 10 tampons cumulés, votre 11ᵉ bento classique vous est offert !'"),
-            ('loyalty_footnote', "TEXT DEFAULT 'Disponible sur place & à emporter au 999 allée du Cadran, Anglet'")
+            ('loyalty_footnote', "TEXT DEFAULT 'Disponible sur place & à emporter au 999 allée du Cadran, Anglet'"),
+            ('top_badge', "TEXT DEFAULT 'Anglet (64)'"),
+            ('nav_badge', "TEXT DEFAULT 'Anglet'"),
+            ('hours_note', "TEXT DEFAULT 'Service continu sur place et à emporter'"),
+            ('map_embed_url', "TEXT DEFAULT ''"),
+            ('contact_title', "TEXT DEFAULT 'TokyOh! au Cœur d''Anglet'")
         ]),
         ('lexicon', [('definition_es', 'TEXT')]),
         ('allergens', [('name_es', 'TEXT'), ('example_dish_es', 'TEXT')])
@@ -227,16 +391,20 @@ def init_db():
         for col, col_type in cols:
             try:
                 cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_type}")
+                conn.commit()
             except Exception:
-                pass
-
-    conn.commit()
+                if IS_POSTGRES:
+                    conn.rollback()
 
     # Seed initial data if empty
     cursor.execute('SELECT COUNT(*) as cnt FROM categories')
     if cursor.fetchone()['cnt'] == 0:
-        seed_data(cursor)
-        conn.commit()
+        migrated = False
+        if IS_POSTGRES:
+            migrated = _migrate_sqlite_to_postgres(conn, cursor)
+        if not migrated:
+            seed_data(cursor)
+            conn.commit()
 
     conn.close()
 
