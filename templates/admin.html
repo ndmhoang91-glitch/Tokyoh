@@ -913,18 +913,25 @@
                     <div class="p-4 bg-stone-50 rounded-2xl border border-stone-200 flex flex-col justify-between space-y-3">
                         <div>
                             <h4 class="font-bold text-xs text-stone-800 uppercase tracking-wider">1. Exporter les données</h4>
-                            <p class="text-[11px] text-stone-500 mt-1">Télécharge un fichier <code class="bg-white px-1 rounded">.json</code> complet contenant tout le menu, les paramètres et les photos importées.</p>
+                            <p class="text-[11px] text-stone-500 mt-1"><strong>Données (.json)</strong> est instantané (~100 Ko) et sauvegarde tout le menu, textes & paramètres. Utilisez <strong>Complet (.zip)</strong> pour inclure aussi toutes les images.</p>
                         </div>
-                        <button type="button" onclick="handleDownloadBackup()" class="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2">
-                            <i class="fas fa-download text-emerald-400"></i>
-                            <span>Télécharger la sauvegarde</span>
-                        </button>
+                        <div class="space-y-2">
+                            <button type="button" onclick="handleDownloadBackup('json')" id="download-json-btn" class="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2">
+                                <i class="fas fa-download text-emerald-400"></i>
+                                <span>Sauvegarde Données (.json)</span>
+                            </button>
+                            <button type="button" onclick="handleDownloadBackup('zip')" id="download-zip-btn" class="w-full bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 font-bold py-2 px-4 rounded-xl text-[11px] uppercase tracking-wider transition flex items-center justify-center gap-2">
+                                <i class="fas fa-file-archive text-amber-500"></i>
+                                <span>Sauvegarde Complète + Images (.zip)</span>
+                            </button>
+                        </div>
                     </div>
 
                     <form onsubmit="handleRestoreBackup(event)" class="p-4 bg-stone-50 rounded-2xl border border-stone-200 flex flex-col justify-between space-y-3">
                         <div>
                             <h4 class="font-bold text-xs text-stone-800 uppercase tracking-wider">2. Restaurer une sauvegarde</h4>
-                            <input type="file" id="restore-backup-file" accept=".json,application/json" required class="mt-2 block w-full text-[11px] text-stone-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-stone-800 hover:file:bg-stone-200 cursor-pointer">
+                            <p class="text-[11px] text-stone-500 mt-1">Accepte les fichiers <code class="bg-white px-1 rounded">.json</code> ou <code class="bg-white px-1 rounded">.zip</code>.</p>
+                            <input type="file" id="restore-backup-file" accept=".json,.zip,application/json,application/zip" required class="mt-2 block w-full text-[11px] text-stone-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-white file:text-stone-800 hover:file:bg-stone-200 cursor-pointer">
                         </div>
                         <button type="submit" id="restore-backup-btn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2">
                             <i class="fas fa-upload"></i>
@@ -3053,9 +3060,45 @@
             showToast('Lien Google Maps généré ! Cliquez sur Enregistrer.');
         }
 
-        function handleDownloadBackup() {
-            window.location.href = '/api/admin/backup';
-            showToast('Téléchargement de la sauvegarde lancé...');
+        async function handleDownloadBackup(mode = 'json') {
+            if (mode === 'zip') {
+                const a = document.createElement('a');
+                a.href = '/api/admin/backup?mode=zip';
+                a.download = '';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                showToast('Téléchargement de l\'archive .zip lancé...');
+                return;
+            }
+
+            const btn = document.getElementById('download-json-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch('/api/admin/backup?mode=json');
+                if (!res.ok) {
+                    const errText = await res.text();
+                    alert('Erreur lors de la sauvegarde : ' + (errText || res.status));
+                    return;
+                }
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const cd = res.headers.get('Content-Disposition') || '';
+                const match = cd.match(/filename=([^;]+)/i);
+                a.href = url;
+                a.download = match ? match[1].replace(/["']/g, '') : 'tokyoh_backup.json';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                showToast('Sauvegarde .json téléchargée avec succès !');
+            } catch (err) {
+                console.error(err);
+                alert('Erreur réseau lors du téléchargement de la sauvegarde.');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         async function handleRestoreBackup(e) {

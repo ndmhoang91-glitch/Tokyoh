@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory, Response
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, send_from_directory, Response, send_file, after_this_request
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from PIL import Image
@@ -7,8 +7,10 @@ import json
 import mimetypes
 import os
 import sys
+import tempfile
 import uuid
 import datetime
+import zipfile
 import database
 
 if getattr(sys, 'frozen', False):
@@ -33,7 +35,7 @@ else:
     UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024 # 16 MB
+app.config['MAX_CONTENT_LENGTH'] = 128 * 1024 * 1024 # 128 MB (supports full zip restore)
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
@@ -889,15 +891,11 @@ def upload_image():
 
 # ----------------- BACKUP & RESTORE API -----------------
 
-@app.route('/api/admin/backup', methods=['GET'])
-def export_backup():
-    if not is_admin():
-        return jsonify({'error': 'Non autorisé.'}), 403
-
+def _collect_backup_data():
     conn = database.get_db()
     c = conn.cursor()
     backup = {
-        'version': 1,
+        'version': 2,
         'exported_at': datetime.datetime.utcnow().isoformat() + 'Z',
         'categories': [dict(r) for r in c.execute('SELECT * FROM categories ORDER BY id ASC').fetchall()],
         'dishes': [dict(r) for r in c.execute('SELECT * FROM dishes ORDER BY id ASC').fetchall()],
@@ -905,31 +903,61 @@ def export_backup():
         'lexicon': [dict(r) for r in c.execute('SELECT * FROM lexicon ORDER BY id ASC').fetchall()],
         'allergens': [dict(r) for r in c.execute('SELECT * FROM allergens ORDER BY id ASC').fetchall()],
         'reservations': [dict(r) for r in c.execute('SELECT * FROM reservations ORDER BY id ASC').fetchall()],
-        'media_files': []
     }
-    media_rows = c.execute('SELECT filename, mime_type, data FROM media_files').fetchall()
-    for mr in media_rows:
-        backup['media_files'].append({
-            'filename': mr['filename'],
-            'mime_type': mr['mime_type'],
-            'data_b64': base64.b64encode(bytes(mr['data'])).decode('ascii')
-        })
     conn.close()
+    return backup
 
-    # Also include any disk-only files in UPLOAD_FOLDER
-    seen_files = {m['filename'] for m in backup['media_files']}
-    if os.path.exists(app.config['UPLOAD_FOLDER']):
-        for fname in os.listdir(app.config['UPLOAD_FOLDER']):
-            fpath = os.path.join(app.config['UPLOAD_FOLDER'], fname)
-            if os.path.isfile(fpath) and fname not in seen_files:
-                with open(fpath, 'rb') as fp:
-                    backup['media_files'].append({
-                        'filename': fname,
-                        'mime_type': mimetypes.guess_type(fname)[0] or 'application/octet-stream',
-                        'data_b64': base64.b64encode(fp.read()).decode('ascii')
-                    })
+@app.route('/api/admin/backup', methods=['GET'])
+def export_backup():
+    if not is_admin():
+        return jsonify({'error': 'Non autorisé.'}), 403
 
+    mode = request.args.get('mode', 'json').strip().lower()
+    backup = _collect_backup_data()
     date_str = datetime.datetime.now().strftime('%Y-%m-%d_%H%M')
+
+    if mode == 'zip':
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+        tmp_path = tmp.name
+        tmp.close()
+
+        with zipfile.ZipFile(tmp_path, 'w', compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr('backup.json', json.dumps(backup, ensure_ascii=False, indent=2, default=str))
+
+            written = set()
+            if os.path.exists(app.config['UPLOAD_FOLDER']):
+                for fname in sorted(os.listdir(app.config['UPLOAD_FOLDER'])):
+                    fpath = os.path.join(app.config['UPLOAD_FOLDER'], fname)
+                    if os.path.isfile(fpath):
+                        zf.write(fpath, arcname=f'uploads/{fname}')
+                        written.add(fname)
+
+            conn = database.get_db()
+            c = conn.cursor()
+            for mr in c.execute('SELECT filename, data FROM media_files').fetchall():
+                fname = mr['filename']
+                if fname not in written:
+                    zf.writestr(f'uploads/{fname}', bytes(mr['data']))
+                    written.add(fname)
+            conn.close()
+
+        @after_this_request
+        def _cleanup_zip(response):
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+            return response
+
+        return send_file(
+            tmp_path,
+            as_attachment=True,
+            download_name=f'tokyoh_backup_complet_{date_str}.zip',
+            mimetype='application/zip'
+        )
+
+    # Default lightweight JSON backup (~100 KB, instantaneous & safe on 512 MB RAM)
     payload = json.dumps(backup, ensure_ascii=False, indent=2, default=str)
     return Response(
         payload,
@@ -942,14 +970,43 @@ def restore_backup():
     if not is_admin():
         return jsonify({'error': 'Non autorisé.'}), 403
 
+    extracted_uploads = []
+    tmp_zip_path = None
+
     try:
         if 'file' in request.files:
-            raw = request.files['file'].read().decode('utf-8')
-            data = json.loads(raw)
+            uploaded = request.files['file']
+            fname_lower = (uploaded.filename or '').lower()
+            if fname_lower.endswith('.zip'):
+                tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.zip')
+                tmp_zip_path = tmp.name
+                tmp.close()
+                uploaded.save(tmp_zip_path)
+                with zipfile.ZipFile(tmp_zip_path, 'r') as zf:
+                    if 'backup.json' not in zf.namelist():
+                        return jsonify({'error': 'Archive invalide : backup.json manquant.'}), 400
+                    data = json.loads(zf.read('backup.json').decode('utf-8'))
+                    for member in zf.namelist():
+                        if member.startswith('uploads/') and not member.endswith('/'):
+                            base_name = os.path.basename(member)
+                            if base_name:
+                                raw_bytes = zf.read(member)
+                                extracted_uploads.append((base_name, raw_bytes))
+            else:
+                raw = uploaded.read().decode('utf-8')
+                data = json.loads(raw)
         else:
             data = request.get_json() or {}
     except Exception as e:
+        if tmp_zip_path and os.path.exists(tmp_zip_path):
+            os.remove(tmp_zip_path)
         return jsonify({'error': f'Fichier de sauvegarde invalide : {e}'}), 400
+    finally:
+        if tmp_zip_path and os.path.exists(tmp_zip_path):
+            try:
+                os.remove(tmp_zip_path)
+            except Exception:
+                pass
 
     if not isinstance(data, dict) or ('dishes' not in data and 'restaurant_info' not in data):
         return jsonify({'error': 'Format de sauvegarde non reconnu.'}), 400
@@ -966,7 +1023,6 @@ def restore_backup():
         def insert_rows(tbl, rows):
             if not rows:
                 return
-            # Get valid columns from existing schema
             if database.IS_POSTGRES:
                 col_rows = c.execute(
                     "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
@@ -984,7 +1040,6 @@ def restore_backup():
                 placeholders = ', '.join(['?'] * len(cols))
                 col_sql = ', '.join(cols)
                 vals = [row[k] for k in cols]
-                # Use raw cursor on Postgres to allow explicit id inserts without RETURNING id issues
                 if database.IS_POSTGRES:
                     raw_cur = conn._conn.cursor()
                     pg_ph = ', '.join(['%s'] * len(cols))
@@ -999,18 +1054,22 @@ def restore_backup():
         insert_rows('allergens', data.get('allergens', []))
         insert_rows('reservations', data.get('reservations', []))
 
-        # Restore media files
+        # Restore media files from legacy JSON backup if present
         for mf in data.get('media_files', []):
             fname = os.path.basename(mf.get('filename', ''))
             b64 = mf.get('data_b64', '')
             if not fname or not b64:
                 continue
             raw_bytes = base64.b64decode(b64)
-            mime = mf.get('mime_type') or 'application/octet-stream'
-            c.execute('DELETE FROM media_files WHERE filename = ?', (fname,))
-            c.execute('INSERT INTO media_files (filename, mime_type, data) VALUES (?, ?, ?)', (fname, mime, raw_bytes))
+            extracted_uploads.append((fname, raw_bytes))
+
+        for fname, raw_bytes in extracted_uploads:
+            mime = mimetypes.guess_type(fname)[0] or 'application/octet-stream'
             with open(os.path.join(app.config['UPLOAD_FOLDER'], fname), 'wb') as fp:
                 fp.write(raw_bytes)
+            if database.IS_POSTGRES:
+                c.execute('DELETE FROM media_files WHERE filename = ?', (fname,))
+                c.execute('INSERT INTO media_files (filename, mime_type, data) VALUES (?, ?, ?)', (fname, mime, raw_bytes))
 
         if database.IS_POSTGRES:
             raw_cur = conn._conn.cursor()
